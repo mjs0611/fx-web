@@ -57,7 +57,7 @@ tbody th { font-weight: 500; }
 .comparison .code { display: inline; font-family:inherit; font-size: 1.125rem; font-weight: 650; }
 .comparison tbody a { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; text-decoration: none; }
 .comparison th, .comparison td { padding: 16px 8px; }
-.comparison thead th { font-size: .75rem; }
+.comparison thead th { font-size: .875rem; }
 .comparison strong { font-size: 1.125rem; font-weight: 650; }
 .comparison .up, .comparison .down, .comparison .flat { font-size: .9375rem; }
 .currency-group { transform-origin: center; }
@@ -69,10 +69,10 @@ tbody th { font-weight: 500; }
 .signal-track { position: relative; height: 20px; margin: 0 12px; }
 .signal-track::before { content: ''; position: absolute; top: 8px; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--rule); }
 .signal-average { position: absolute; top: 4px; width: 2px; height: 12px; margin-left: -1px; background: var(--muted); }
-.signal-average::before { content: '평균'; position: absolute; bottom: 13px; left: 1px; transform: translateX(-50%); color: var(--muted); font-size: .75rem; font-weight: 400; white-space: nowrap; }
+.signal-average::before { content: '평균'; position: absolute; bottom: 13px; left: 1px; transform: translateX(-50%); color: var(--muted); font-size: .875rem; font-weight: 400; white-space: nowrap; }
 .signal-position { position: absolute; inset: 0; pointer-events: none; }
 .signal-position i { position: absolute; top: 4px; left: -6px; width: 12px; height: 12px; border: 2px solid white; border-radius: 50%; background: currentColor; }
-.signal-extents { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .75rem; font-weight: 400; }
+.signal-extents { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .875rem; font-weight: 400; }
 .signal-extents span { min-width: 0; }
 .signal-extents span:last-child { text-align: right; }
 .signal-text { flex: none; max-width: 62%; }
@@ -195,9 +195,9 @@ footer nav { display: flex; flex-wrap: wrap; gap: 12px 24px; }
   .comparison .signal-row, .comparison .signal-row td { display: block; padding: 0; }
   .comparison .signal-row td { margin-top: 16px; }
   .signal { gap: 12px; }
-  .comparison .signal { font-size: .75rem; }
+  .comparison .signal { font-size: .875rem; }
   .signal-text { max-width: 59%; }
-  .signal-extents { font-size: .75rem; line-height: 1.4; }
+  .signal-extents { font-size: .875rem; line-height: 1.4; }
   .archive-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .month-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .converter-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
@@ -208,6 +208,8 @@ footer nav { display: flex; flex-wrap: wrap; gap: 12px 24px; }
   .year-table th, .year-table td { padding: 14px 8px; font-size: 0.933333rem; }
   .year-table :is(th, td):nth-child(3), .year-table :is(th, td):nth-child(4) { display: none; }
 }
+
+@media (max-width:600px){ .comparison .signal{flex-direction:column;align-items:stretch;gap:6px} .signal-text{max-width:100%;align-self:flex-end} }
 
 /* JS alone adds reveal-pending; static and JS-off content stays visible. */
 .reveal-pending { opacity: 0; transform: translateY(18px); }
