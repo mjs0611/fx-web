@@ -152,7 +152,7 @@ output, .result-number { display: block; min-width: 0; font-size: clamp(1.75rem,
 .ad-slot ins { display: block; min-height: 100px; max-width: 100%; }
 footer { margin-top: 56px; padding: 24px 0 36px; border-top: 1px solid var(--rule); font-size: 0.875rem; color: var(--muted); }
 footer nav { display: flex; flex-wrap: wrap; gap: 12px 24px; }
-.skip { position: absolute; left: 12px; top: -100px; padding: 8px; background: white; z-index: 2; }
+.skip { position: absolute; left: 12px; top: -100px; padding: 12px 16px; min-height: 44px; background: white; z-index: 2; }
 .skip:focus { top: 12px; }
 @media (max-width: 900px) {
   .detail-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -434,3 +434,6 @@ button:active::after { opacity: .1; transition-duration: 90ms; }
 .amount-reading[hidden] { display: none; }
 #amount { font-variant-numeric: tabular-nums; }
 @media (hover: hover) and (pointer: fine) { .swap:hover { background: #F2F4F6; } }
+
+/* design-pilot-20261213: 44px 누르는 영역 (design-quality 기본선) */
+footer nav a, .dx-footer__op a, .dx-footer__links a { display: inline-flex; align-items: center; min-height: 44px; }
