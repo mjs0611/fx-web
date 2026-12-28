@@ -274,7 +274,6 @@ button:active::after { opacity: .1; transition-duration: 90ms; }
   /* 크기 */
   --dx-tap: 44px;           /* 최소 터치 영역 */
   --dx-bar-h: 48px;         /* 공용 헤더 높이 */
-  --dx-mark: 18px;          /* 마크 아이콘 */
   --dx-max: 1120px;         /* 공용 헤더·푸터 안쪽 최대 폭. 사이트 컨테이너 폭에 맞춰 덮어써요 */
   --dx-gutter: 20px;        /* 좌우 여백(모바일). PC는 아래 미디어쿼리에서 32px */
 
@@ -325,8 +324,7 @@ button:active::after { opacity: .1; transition-duration: 90ms; }
   color: var(--dx-ink); text-decoration: none;
   font-size: var(--dx-text-md); font-weight: 800; letter-spacing: -.04em; line-height: 1;
 }
-.dx-bar__home svg { width: var(--dx-mark); height: var(--dx-mark); flex: none; }
-.dx-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--dx-blue); align-self: flex-start; margin: 13px 0 0 -3px; }
+.dx-bar__home svg { width: auto; height: 20px; flex: none; color: #0045E5; }
 
 /* 다른 서비스: <details> 디스클로저 (JS 없이 열고 닫혀요) */
 .dx-more { position: static; }
@@ -382,7 +380,7 @@ button:active::after { opacity: .1; transition-duration: 90ms; }
 .dx-footer__in { max-width: var(--dx-max); margin: 0 auto; padding: var(--dx-space-5) var(--dx-gutter) var(--dx-space-6); }
 .dx-footer__brand { display: inline-flex; align-items: center; gap: 6px; min-height: var(--dx-tap);
   color: var(--dx-ink); text-decoration: none; font-weight: 800; letter-spacing: -.04em; font-size: var(--dx-text-md); }
-.dx-footer__brand svg { width: 16px; height: 16px; }
+.dx-footer__brand svg { width: auto; height: 16px; color: #0045E5; }
 .dx-footer__op { margin: var(--dx-space-1) 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; }
 .dx-footer__op li { display: inline-flex; align-items: center; }
 /* 구분점(·) 없이 간격으로만 나눠요. 모바일에서 줄이 바뀌어도 줄 끝에 점이 남지 않아요 */
@@ -426,7 +424,7 @@ button:active::after { opacity: .1; transition-duration: 90ms; }
 @media (prefers-reduced-motion: reduce) { .dx-more > summary svg { transition: none; } }
 @media (forced-colors: active) {
   .dx-more__panel { border: 1px solid CanvasText; }
-  .dx-dot { background: CanvasText; }
+  .dx-bar__home svg, .dx-footer__brand svg { color: CanvasText; }
 }
 @media print { .dx-bar { display: none; } }
 /* design-r1 (11/16): 금액 아래 우리말 단위 읽기, 바꾸기 버튼 hover */
