@@ -38,12 +38,13 @@
       frames[0] = { transform: current.transform, opacity: current.opacity };
     }
     if (previous) previous.cancel();
-    const animation = element.animate(frames, { duration, delay, easing });
+    let animation;
+    try { animation = element.animate(frames, { duration, delay, easing }); }
+    catch { return; }
     running.set(element, animation);
     animation.onfinish = () => running.delete(element);
   }
   const converter = document.querySelector("[data-converter]");
-  let finishCount = () => {};
   if (converter) {
     const amount = converter.querySelector("#amount");
     const currency = converter.querySelector("#currency");
@@ -54,41 +55,32 @@
     const swapLabel = converter.querySelector("[data-swap-label]") || swap;
     const icon = converter.querySelector(".swap-icon");
     const reading = converter.querySelector("#amount-reading");
-    let frame = 0;
-    let displayed = 0;
-    let target = 0;
     let turns = 0;
-    finishCount = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      displayed = target;
-      if (counter) counter.textContent = output.textContent;
-    };
-    function showResult(value, format) {
-      // The real output always contains the final value, never the intermediate count.
-      output.textContent = format(value);
+    let previousResult;
+    function showResult(text, valid = true) {
+      const before = previousResult;
+      previousResult = valid ? text : null;
+      output.textContent = text;
       if (!counter) return;
-      output.classList.add("is-counted");
+      counter.textContent = text;
+      if (counter.replaceChildren && !motion.matches && before && before !== text && valid) {
+        // Align at the decimal point even when rounding changes the displayed precision.
+        const decimalIndex = (value) => value.match(/^[\d,]*/)[0].length;
+        const shift = decimalIndex(before) - decimalIndex(text);
+        counter.replaceChildren(...Array.from(text, (digit, index) => {
+          const old = before[index + shift];
+          if (!/\d/.test(digit) || digit === old) return digit;
+          const slot = document.createElement("span");
+          slot.className = "rolling-digit";
+          const reel = document.createElement("span");
+          reel.dataset.before = /\d/.test(old) ? old : "";
+          reel.textContent = digit;
+          slot.append(reel);
+          return slot;
+        }));
+      }
       counter.hidden = false;
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      target = value;
-      if (motion.matches || typeof requestAnimationFrame !== "function" || value === displayed) {
-        finishCount();
-        return;
-      }
-      const from = displayed;
-      let start;
-      counter.textContent = format(from);
-      function tick(now) {
-        if (start === undefined) start = now;
-        const progress = Math.min((now - start) / 600, 1);
-        displayed = from + (value - from) * (1 - Math.pow(1 - progress, 4));
-        counter.textContent = format(displayed);
-        frame = progress < 1 ? requestAnimationFrame(tick) : 0;
-        if (!frame) finishCount();
-      }
-      frame = requestAnimationFrame(tick);
+      output.classList.add("is-counted");
     }
     const option = () => currency.options[currency.selectedIndex];
     function convert() {
@@ -109,9 +101,7 @@
       }
       if (amount.value.trim() === "" || !Number.isFinite(input) || input < 0 || input > 1e12) {
         label.textContent = "";
-        finishCount();
-        output.textContent = "0부터 1조까지 금액을 입력해 주세요.";
-        if (counter) counter.textContent = output.textContent;
+        showResult("0부터 1조까지 금액을 입력해 주세요.", false);
         amount.setAttribute("aria-invalid", "true");
         return;
       }
@@ -119,10 +109,10 @@
       const rate = Number(picked.dataset.numerator) / Number(picked.dataset.denominator);
       if (toKRW) {
         label.textContent = `${plain(input)}${unit}${picked.dataset.topic} 약`;
-        showResult(input * rate, (value) => `${won(value)}원`);
+        showResult(`${won(input * rate)}원`);
       } else {
         label.textContent = `${plain(input)}원은 약`;
-        showResult(input / rate, (value) => `${decimal(value)}${unit}`);
+        showResult(`${decimal(input / rate)}${unit}`);
       }
     }
     amount.disabled = false;
@@ -150,20 +140,35 @@
       convert();
       if (icon) icon.style.transform = `rotate(${++turns * 180}deg)`;
       // The two values pass in opposite directions as their units change.
-      animate(amount, [{ transform: "translateY(18px)", opacity: .35 }, { transform: "translateY(0)", opacity: 1 }], 260);
-      animate(converter.querySelector(".result"), [{ transform: "translateY(-18px)", opacity: .35 }, { transform: "translateY(0)", opacity: 1 }], 260);
+      animate(amount, [{ transform: "translateY(18px)" }, { transform: "translateY(0)" }], 260);
+      animate(converter.querySelector(".result"), [{ transform: "translateY(-18px)" }, { transform: "translateY(0)" }], 260);
     });
     convert();
+    motion.addEventListener?.("change", () => { if (counter) counter.textContent = output.textContent; });
+    globalThis.addEventListener?.("pageshow", event => { if (event.persisted) convert(); });
   }
 
   const navigation = document.querySelector(".currencies");
   if (navigation) {
+    const memory = globalThis.navigator?.deviceMemory;
+    if (memory === undefined || memory > 3) navigation.classList.add("allow-glass");
     const links = Array.from(navigation.querySelectorAll("a"));
-    let selected = navigation.querySelector("[aria-current]") || (converter ? links[0] : null);
+    const current = navigation.querySelector("[aria-current]");
+    let selected;
+    function syncCurrency() {
+      const code = converter?.querySelector("#currency").value.toLowerCase();
+      selected?.removeAttribute("data-selected");
+      selected = current || links.find(link => link.getAttribute("href") === `/${code}/`) || (converter ? links[0] : null);
+      selected?.setAttribute("data-selected", "");
+      position(selected, lastTransform);
+      document.querySelectorAll(".currency-row a").forEach(link => {
+        link.closest("tbody").classList.toggle("chosen", link.getAttribute("href") === selected?.getAttribute("href"));
+      });
+    }
     const indicator = document.createElement("span");
     indicator.className = "currency-indicator";
     indicator.setAttribute("aria-hidden", "true");
-    indicator.hidden = !selected;
+    indicator.hidden = true;
     navigation.append(indicator);
     navigation.classList.add("has-indicator");
     let lastTransform;
@@ -172,6 +177,7 @@
       const bounds = link.getBoundingClientRect();
       const origin = navigation.getBoundingClientRect();
       const transform = `translateX(${bounds.left - origin.left}px) scaleX(${bounds.width})`;
+      indicator.style.bottom = `${origin.bottom - bounds.bottom - 4}px`;
       indicator.style.transform = transform;
       indicator.hidden = false;
       if (from && from !== transform) animate(indicator, [{ transform: from }, { transform }], 300);
@@ -183,20 +189,55 @@
       sessionStorage.removeItem("fx-previous-currency");
     } catch (_) { /* Navigation still works when storage is unavailable. */ }
     if (previous) position(previous);
-    position(selected, lastTransform);
-    if (selected) selected.setAttribute("data-selected", "");
+    syncCurrency();
+    converter?.querySelector("#currency").addEventListener("change", syncCurrency);
+    globalThis.addEventListener?.("pageshow", syncCurrency);
     navigation.addEventListener("click", (event) => {
       const link = event.target.closest("a");
       if (!links.includes(link) || event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       try { sessionStorage.setItem("fx-previous-currency", selected ? selected.getAttribute("href") : link.getAttribute("href")); } catch (_) {}
-      if (selected) selected.removeAttribute("data-selected");
-      selected = link;
-      selected.setAttribute("data-selected", "");
-      position(selected, lastTransform);
+      position(link, lastTransform);
       // Native links retain navigation, new-tab gestures and browser history.
     });
     if (typeof ResizeObserver === "function") new ResizeObserver(() => position(selected)).observe(navigation);
     if (document.fonts) document.fonts.ready.then(() => position(selected));
+  }
+
+  // Only pair a home row with its own currency page, including history traversal.
+  let clearRatePair;
+  function pairRate(event, other) {
+    clearRatePair?.();
+    const transition = event.viewTransition;
+    if (!transition) return;
+    const path = other?.url && !motion.matches ? new URL(other.url).pathname : "";
+    const row = path && Array.from(document.querySelectorAll(".currency-row a")).find(link => link.pathname === path);
+    const name = row || (path === "/" && document.querySelector(".currency-overview h1"));
+    const rate = row ? row.closest("tr").querySelector("strong") : document.querySelector(".currency-overview .rate");
+    function clear() {
+      if (clearRatePair !== clear) return;
+      name.style.viewTransitionName = rate.style.viewTransitionName = "";
+      clearRatePair = undefined;
+    }
+    // Even an explicit skip can reject before the transition starts.
+    transition.ready.catch(clear);
+    transition.updateCallbackDone.catch(clear);
+    transition.finished.then(clear, clear);
+    if (!name || !rate) return transition.skipTransition();
+    clearRatePair = clear;
+    name.style.viewTransitionName = "currency-name";
+    rate.style.viewTransitionName = "currency-rate";
+  }
+  globalThis.addEventListener?.("pageswap", event => pairRate(event, event.activation?.entry));
+  globalThis.addEventListener?.("pagereveal", event => pairRate(event, globalThis.navigation?.activation?.from));
+
+  const story = document.querySelector(".detail-grid .signal-position");
+  if (story) {
+    const mean = Number(story.dataset.average);
+    const today = Number(story.dataset.today);
+    const line = story.parentElement.style;
+    line.setProperty("--start", Math.min(mean, today) + "%");
+    line.setProperty("--distance", Math.abs(mean - today) + "%");
+    line.setProperty("--origin", mean > today ? "right" : "left");
   }
 
   if (typeof IntersectionObserver === "function" && !motion.matches) {
@@ -206,19 +247,17 @@
         const delay = index * 50;
         observer.unobserve(element);
         element.style.animationDelay = `${delay}ms`;
-        element.classList.remove("reveal-pending");
         element.classList.add("reveal-enter");
         element.querySelectorAll(".signal-position").forEach((dot) => {
-          animate(dot, [{ transform: `translateX(${dot.dataset.average}%)` }, { transform: `translateX(${dot.dataset.today}%)` }], 650, delay);
+          animate(dot, [{ transform: `translateX(${dot.dataset.average}%)` }, { transform: `translateX(${dot.dataset.today}%)` }], 420, delay);
         });
       });
     }, { threshold: .15 });
     document.querySelectorAll(".currency-group, .archive-links > div").forEach((element) => {
-      element.classList.add("reveal-pending");
       element.addEventListener("animationend", () => element.classList.remove("reveal-enter"), { once: true });
       // Keyboard focus must never land in content waiting for a reveal.
       element.addEventListener("focusin", () => {
-        element.classList.remove("reveal-pending", "reveal-enter");
+        element.classList.remove("reveal-enter");
         observer.unobserve(element);
       });
       observer.observe(element);
@@ -226,15 +265,25 @@
     motion.addEventListener?.("change", (event) => {
       if (!event.matches) return;
       observer.disconnect();
-      document.querySelectorAll(".reveal-pending, .reveal-enter").forEach((element) => element.classList.remove("reveal-pending", "reveal-enter"));
+      document.querySelectorAll(".reveal-enter").forEach((element) => element.classList.remove("reveal-enter"));
     });
   }
   motion.addEventListener?.("change", (event) => {
     if (!event.matches) return;
-    finishCount();
     running.forEach((animation) => animation.cancel());
     running.clear();
+    document.querySelector(".chart.draw")?.classList.remove("draw");
   });
+  const initialChart = document.querySelector(".chart");
+  let chartObserver;
+  if (initialChart && typeof IntersectionObserver === "function" && !motion.matches) {
+    chartObserver = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      chartObserver.disconnect();
+      if (!motion.matches) initialChart.classList.add("draw");
+    });
+    chartObserver.observe(initialChart);
+  }
   const data = document.getElementById("chart-data");
   if (!data) return;
   const points = JSON.parse(data.textContent);
@@ -290,10 +339,12 @@
     chart.replaceChildren(scale(`최고 ${decimal(high)}원`, `최저 ${decimal(low)}원`), svg, scale(selected[0][0], selected.at(-1)[0]));
     summary.textContent = `${selected.length}개 관측 · 점은 실제 관측이에요. 빈 날짜는 선으로 잇지 않아요.`;
     controls.querySelectorAll("button").forEach((button) => button.setAttribute("aria-pressed", String(Number(button.dataset.range) === days)));
+    chartObserver?.disconnect();
+    if (!motion.matches) svg.classList.add("draw");
   }
   controls.hidden = false;
   controls.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-range]");
-    if (button) draw(Number(button.dataset.range));
+    if (button && button.getAttribute("aria-pressed") !== "true") draw(Number(button.dataset.range));
   });
 })();
