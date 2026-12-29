@@ -674,6 +674,20 @@ class PageTests(unittest.TestCase):
 
 
 class SignalTests(unittest.TestCase):
+    def test_header_and_tab_contrast_even_over_black(self):
+        css = (fx.ROOT / "assets/site.css").read_text()
+
+        def luminance(hex_color, opacity=1):
+            rgb = [value * opacity / 255 for value in bytes.fromhex(hex_color)]
+            return sum(weight * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4)
+                       for weight, v in zip((.2126, .7152, .0722), rgb))
+
+        opacity = int(re.search(r'var\(--band\) (\d+)%', css)[1]) / 100
+        for color in re.findall(r'--(?:ink|muted): #([\da-fA-F]{6})', css):
+            for layer, background in re.findall(r'--(band|tint): #([\da-fA-F]{6})', css):
+                dark = luminance(background, opacity if layer == 'band' else 1)
+                self.assertGreaterEqual((dark + .05) / (luminance(color) + .05), 4.5)
+
     def test_range_uses_the_same_observed_window_and_exact_fraction_positions(self):
         points = [("2024-10-28", Fraction(9999))]
         points += [((date(2025, 1, 1) + timedelta(days=i)).isoformat(), Fraction(100 + i))
@@ -715,6 +729,24 @@ class SignalTests(unittest.TestCase):
         self.assertIn("자료 대기", groups[0])
         self.assertIn(f'최근 1년 {len(data["rates"])}개 관측: 최저 1,000.00원', groups[1])
         self.assertEqual(source.count('class="currency-group"'), 5)
+        self.assertNotIn('class="signal ', fx.currency_page(data, "USD"))
+        yen = fx.signal_cell(fx.year_signal(fx.series(data, "JPY")))
+        self.assertIn(yen, groups[1])
+        self.assertIn(yen, fx.currency_page(data, "JPY"))
+
+    def test_currency_detail_reuses_home_signal_and_never_fills_sparse_ranges(self):
+        data = fx.empty_history()
+        for i in range(120):
+            day = date(2025, 1, 1) + timedelta(days=i)
+            data["rates"][day.isoformat()] = {"KRW": "1400", "USD": "1"}
+        for value, state in [("1350", "down"), ("1400", "flat"), ("1450", "up")]:
+            data["rates"][day.isoformat()]["KRW"] = value
+            signal = fx.signal_cell(fx.year_signal(fx.series(data, "USD")))
+            self.assertIn(f'class="signal {state}"', signal)
+            self.assertIn(signal, fx.home(data))
+            self.assertIn(signal, fx.currency_page(data, "USD"))
+        data["rates"].pop(day.isoformat())
+        self.assertNotIn('class="signal ', fx.currency_page(data, "USD"))
 
     def test_signal_compares_today_with_one_year_average(self):
         points = [((date(2025, 1, 1) + timedelta(days=i)).isoformat(), Fraction(100)) for i in range(300)]

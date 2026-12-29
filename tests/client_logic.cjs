@@ -22,6 +22,10 @@ class Element {
     this.disabled = true;
     this.value = '';
   }
+  set textContent(text) { this.text = text; this.children = []; }
+  get textContent() {
+    return this.children.length ? this.children.map(child => typeof child === 'string' ? child : child.textContent).join('') : this.text;
+  }
   setAttribute(key, value) { this.attrs[key] = value; }
   getAttribute(key) { return this.attrs[key]; }
   removeAttribute(key) { delete this.attrs[key]; }
@@ -37,7 +41,7 @@ class Element {
     return animation;
   }
 }
-function mount({ numerator = '9', denominator = '1', unit = '엔', topic = '은', toward = '으로', points, animated = false, reduced = false, reveals = [], navigation, storage } = {}) {
+function mount({ numerator = '9', denominator = '1', unit = '엔', topic = '은', toward = '으로', points, animated = false, reduced = false, reveals = [], navigation, storage, deviceMemory, nodes = {}, links = [] } = {}) {
   const input = new Element('input'); input.value = '100';
   const option = new Element('option'); option.dataset = { numerator, denominator, unit, topic, toward };
   const currency = new Element('select'); currency.options = [option]; currency.selectedIndex = 0;
@@ -59,20 +63,18 @@ function mount({ numerator = '9', denominator = '1', unit = '엔', topic = '은'
   });
   controls.querySelectorAll = () => buttons;
   const document = {
-    querySelector: selector => ({ '[data-converter]': converter, '.range-buttons': controls, '.currencies': navigation })[selector],
-    querySelectorAll: () => reveals,
+    querySelector: selector => ({ '[data-converter]': converter, '.range-buttons': controls, '.currencies': navigation, ...nodes })[selector],
+    querySelectorAll: selector => selector === '.currency-row a' ? links : reveals,
     getElementById: id => ({ 'chart-data': points ? data : null, 'trend-chart': chart, 'chart-summary': summary })[id],
     createElement: tag => new Element(tag),
     createElementNS: (_, tag) => new Element(tag),
   };
-  const frames = new Map();
-  let nextFrame = 0;
+  const events = {};
   const preference = { matches: reduced, listeners: [], addEventListener: (_, listener) => preference.listeners.push(listener) };
-  const environment = { document, Intl, Number, Date, Math, matchMedia: () => preference, sessionStorage: storage };
+  const environment = { document, Intl, Number, Date, Math, URL, navigator: { deviceMemory },
+    addEventListener: (name, callback) => (events[name] ??= []).push(callback), matchMedia: () => preference, sessionStorage: storage };
   const observers = [];
   if (animated) {
-    environment.requestAnimationFrame = callback => { frames.set(++nextFrame, callback); return nextFrame; };
-    environment.cancelAnimationFrame = id => frames.delete(id);
     environment.IntersectionObserver = class {
       constructor(callback) { this.callback = callback; this.observed = new Set(); observers.push(this); }
       observe(element) { this.observed.add(element); }
@@ -81,8 +83,7 @@ function mount({ numerator = '9', denominator = '1', unit = '엔', topic = '은'
     };
   }
   vm.runInNewContext(source, environment);
-  const advance = now => { const pending = [...frames.values()]; frames.clear(); pending.forEach(callback => callback(now)); };
-  return { input, reading, currency, option, swap, label, output, counter, icon, result, controls, buttons, chart, summary, frames, advance, observers, preference };
+  return { input, reading, currency, option, swap, label, output, counter, icon, result, controls, buttons, chart, summary, events, environment, observers, preference };
 }
 function descendants(root, tag) {
   return root.children.flatMap(child => [...(child.tagName === tag ? [child] : []), ...descendants(child, tag)]);
@@ -178,25 +179,33 @@ test('single or flat observations produce finite chart coordinates', () => {
   }
 });
 
-test('counter exposes final output immediately, retargets from current value and cancels invalid input', () => {
+test('only changed places roll, including rapid input, precision changes and error recovery', () => {
   const page = mount({ numerator: '1400', unit: '달러', topic: '는', animated: true });
-  assert.equal(page.output.textContent, '140,000원');
-  assert.equal(page.counter.textContent, '0.00원');
+  const reels = () => page.counter.children.filter(child => child.className === 'rolling-digit')
+    .map(slot => [slot.children[0].dataset.before, slot.textContent]);
+  function enter(amount, expected) {
+    page.input.value = amount;
+    page.input.fire('input');
+    assert.equal(page.output.textContent, expected);
+    assert.equal(page.counter.textContent, expected);
+  }
+  assert.equal(page.counter.textContent, '140,000원');
   assert.equal(page.output.classList.contains('is-counted'), true);
-  page.advance(0); page.advance(300);
-  const intermediate = page.counter.textContent;
-  assert.notEqual(intermediate, '140,000원');
-  page.input.value = '200'; page.input.fire('input');
-  assert.equal(page.output.textContent, '280,000원');
-  assert.equal(page.counter.textContent, intermediate);
-  assert.equal(page.frames.size, 1);
-  page.advance(300); page.advance(900);
-  assert.equal(page.counter.textContent, '280,000원');
-  assert.equal(page.frames.size, 0);
-  page.input.value = '300'; page.input.fire('input');
-  page.input.value = ''; page.input.fire('input');
-  assert.equal(page.frames.size, 0);
-  assert.equal(page.counter.textContent, page.output.textContent);
+  assert.deepEqual(reels(), []);
+  enter('200', '280,000원');
+  assert.deepEqual(reels(), [['1', '2'], ['4', '8']]);
+  enter('300', '420,000원');
+  assert.deepEqual(reels(), [['2', '4'], ['8', '2']]);
+  enter('300.0', '420,000원');
+  assert.deepEqual(reels(), []);
+  enter('0.5', '700.00원');
+  assert.deepEqual(reels(), [['0', '7'], ['', '0'], ['', '0']]);
+  enter('1', '1,400원');
+  assert.deepEqual(reels(), [['', '1'], ['7', '4']]);
+  enter('', '0부터 1조까지 금액을 입력해 주세요.');
+  assert.deepEqual(reels(), []);
+  enter('0', '0.00원');
+  assert.deepEqual(reels(), []);
 });
 
 test('swap rotates with direction, crosses values and replaces interrupted animations', () => {
@@ -216,7 +225,7 @@ test('reveal observes once, staggers 50ms and moves each dot from its own mean',
   const dots = rows.map(() => { const dot = new Element(); dot.dataset = { average: '42.50', today: '18.25' }; return dot; });
   rows.forEach((row, index) => { row.querySelectorAll = () => [dots[index]]; });
   const page = mount({ animated: true, reveals: rows });
-  assert.ok(rows.every(row => row.classList.contains('reveal-pending')));
+  assert.ok(rows.every(row => !row.classList.contains('reveal-pending')));
   const observer = page.observers[0];
   observer.callback([{ target: rows[0], isIntersecting: false }]);
   assert.equal(observer.observed.size, 2);
@@ -225,7 +234,7 @@ test('reveal observes once, staggers 50ms and moves each dot from its own mean',
   assert.deepEqual(rows.map(row => row.style.animationDelay), ['0ms', '50ms']);
   assert.equal(dots[1].animations[0].frames[0].transform, 'translateX(42.50%)');
   assert.equal(dots[1].animations[0].frames[1].transform, 'translateX(18.25%)');
-  assert.equal(dots[1].animations[0].options.duration, 650);
+  assert.equal(dots[1].animations[0].options.duration, 420);
   rows[0].fire('animationend');
   assert.equal(rows[0].classList.contains('reveal-enter'), false);
 });
@@ -234,15 +243,18 @@ test('reduced motion shows final numbers and static positions, including mid-ani
   const row = new Element();
   const page = mount({ animated: true, reduced: true, reveals: [row] });
   assert.equal(page.counter.textContent, page.output.textContent);
-  assert.equal(page.frames.size, 0);
+  page.input.value = '222'; page.input.fire('input');
+  assert.equal(page.counter.children.length, 0);
   assert.equal(row.classList.contains('reveal-pending'), false);
   page.swap.listeners.click();
   assert.equal(page.result.animations.length, 0);
   const moving = mount({ animated: true });
+  moving.input.value = '101'; moving.input.fire('input');
+  moving.swap.listeners.click();
   moving.preference.matches = true;
   moving.preference.listeners.forEach(listener => listener({ matches: true }));
   assert.equal(moving.counter.textContent, moving.output.textContent);
-  assert.equal(moving.frames.size, 0);
+  assert.equal(moving.result.animations[0].canceled, true);
   moving.input.value = ''; moving.input.fire('input');
   moving.preference.listeners.forEach(listener => listener({ matches: true }));
   assert.equal(moving.counter.textContent, '0부터 1조까지 금액을 입력해 주세요.');
@@ -252,15 +264,16 @@ test('currency indicator slides across native page links without intercepting na
   const navigation = new Element('nav');
   const links = ['/usd/', '/jpy/', '/eur/', '/cny/', '/gbp/'].map((href, index) => {
     const link = new Element('a', { href });
-    link.getBoundingClientRect = () => ({ left: 20 + 70 * index, width: 64 });
+    link.getBoundingClientRect = () => ({ left: 20 + 70 * index, width: 64, bottom: 70 });
     return link;
   });
   const values = new Map([['fx-previous-currency', '/usd/']]);
   const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
   navigation.querySelectorAll = () => links;
   navigation.querySelector = () => links[3];
-  navigation.getBoundingClientRect = () => ({ left: 20 });
-  mount({ navigation, storage });
+  navigation.getBoundingClientRect = () => ({ left: 20, bottom: 80 });
+  const page = mount({ navigation, storage, deviceMemory: 3 });
+  assert.equal(navigation.classList.contains('allow-glass'), false);
   const indicator = navigation.children[0];
   assert.equal(indicator.style.transform, 'translateX(210px) scaleX(64)');
   assert.equal(indicator.animations[0].frames[0].transform, 'translateX(0px) scaleX(64)');
@@ -272,4 +285,120 @@ test('currency indicator slides across native page links without intercepting na
   assert.equal(indicator.style.transform, 'translateX(280px) scaleX(64)');
   navigation.listeners.click({ target: links[0], button: 0, metaKey: true });
   assert.equal(indicator.style.transform, 'translateX(280px) scaleX(64)');
+  page.events.pageshow.forEach(listener => listener({ persisted: true }));
+  assert.equal(indicator.style.transform, 'translateX(210px) scaleX(64)');
+});
+
+test('detail range points from mean toward today without moving the actual value', () => {
+  for (const [today, origin] of [['18', 'right'], ['62', 'left'], ['40', 'left']]) {
+    const values = {};
+    const dot = new Element();
+    dot.dataset = { average: '40', today };
+    dot.parentElement = { style: { setProperty: (key, value) => values[key] = value } };
+    mount({ nodes: { '.detail-grid .signal-position': dot } });
+    assert.equal(values['--start'], Math.min(40, today) + '%');
+    assert.equal(values['--distance'], Math.abs(40 - today) + '%');
+    assert.equal(values['--origin'], origin);
+    assert.equal(dot.animations.length, 0);
+  }
+});
+
+test('only matching navigation pairs the currency and rate and clears them on return', async () => {
+  const link = new Element('a');
+  const rate = new Element('strong');
+  link.pathname = '/jpy/';
+  link.closest = () => ({ querySelector: () => rate });
+  const page = mount({ links: [link] });
+  let skipped = 0;
+  const viewTransition = {
+    ready: Promise.resolve(), updateCallbackDone: Promise.resolve(),
+    finished: Promise.resolve(), skipTransition: () => skipped++,
+  };
+  const entry = { url: 'https://fx-preview.test/jpy/' };
+  page.events.pageswap[0]({ viewTransition, activation: { entry: { url: 'https://fx-preview.test/usd/' } } });
+  assert.equal(link.style.viewTransitionName, undefined);
+  assert.equal(skipped, 1);
+  page.events.pageswap[0]({ viewTransition, activation: { entry } });
+  assert.equal(link.style.viewTransitionName, 'currency-name');
+  assert.equal(rate.style.viewTransitionName, 'currency-rate');
+  await viewTransition.finished;
+  assert.equal(rate.style.viewTransitionName, '');
+  page.environment.navigation = { activation: { from: entry } };
+  page.events.pagereveal[0]({ viewTransition });
+  assert.equal(link.style.viewTransitionName, 'currency-name');
+  await viewTransition.finished;
+  assert.equal(link.style.viewTransitionName, '');
+  const title = new Element('h1');
+  const detail = mount({ nodes: { '.currency-overview h1': title, '.currency-overview .rate': rate } });
+  detail.environment.navigation = { activation: { from: { url: 'https://fx-preview.test/' } } };
+  detail.events.pagereveal[0]({ viewTransition });
+  assert.equal(title.style.viewTransitionName, 'currency-name');
+  assert.equal(rate.style.viewTransitionName, 'currency-rate');
+  assert.equal(skipped, 1);
+});
+
+test('aborted and skipped transitions release both names without unhandled rejections', async () => {
+  const title = new Element('h1');
+  const rate = new Element('p');
+  const page = mount({ nodes: { '.currency-overview h1': title, '.currency-overview .rate': rate } });
+  page.environment.navigation = { activation: { from: { url: 'https://fx-preview.test/' } } };
+  const abort = () => Promise.reject(new Error('ViewTransition opt-in disabled'));
+  for (const reduced of [false, true]) {
+    page.preference.matches = reduced;
+    let skipped = false;
+    const viewTransition = {
+      ready: abort(), updateCallbackDone: abort(), finished: abort(),
+      skipTransition() { skipped = true; },
+    };
+    page.events.pagereveal[0]({ viewTransition });
+    assert.equal(skipped, reduced);
+    if (!reduced) assert.equal(rate.style.viewTransitionName, 'currency-rate');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(title.style.viewTransitionName, '');
+    assert.equal(rate.style.viewTransitionName, '');
+  }
+});
+
+test('a late transition completion cannot clear a newer pair', async () => {
+  const title = new Element('h1');
+  const rate = new Element('p');
+  const page = mount({ nodes: { '.currency-overview h1': title, '.currency-overview .rate': rate } });
+  page.environment.navigation = { activation: { from: { url: 'https://fx-preview.test/' } } };
+  function start() {
+    let resolve;
+    const finished = new Promise(done => { resolve = done; });
+    const viewTransition = { ready: Promise.resolve(), updateCallbackDone: Promise.resolve(), finished };
+    page.events.pagereveal[0]({ viewTransition });
+    return resolve;
+  }
+  const first = start();
+  const next = start();
+  first();
+  await Promise.resolve();
+  assert.equal(title.style.viewTransitionName, 'currency-name');
+  assert.equal(rate.style.viewTransitionName, 'currency-rate');
+  next();
+  await Promise.resolve();
+  assert.equal(title.style.viewTransitionName, '');
+  assert.equal(rate.style.viewTransitionName, '');
+});
+
+test('chart draws once on entry and again only on a new selection', () => {
+  const svg = new Element('svg');
+  const points = [['2025-11-10', 900], ['2025-12-31', 902]];
+  const page = mount({ animated: true, points, nodes: { '.chart': svg } });
+  const observer = page.observers.find(o => o.observed.has(svg));
+  observer.callback([{ isIntersecting: false }]);
+  assert.equal(svg.classList.contains('draw'), false);
+  observer.callback([{ isIntersecting: true }]);
+  assert.equal(observer.observed.size, 0);
+  assert.equal(svg.classList.contains('draw'), true);
+  page.controls.listeners.click({ target: page.buttons[0] });
+  const drawn = page.chart.children[1];
+  assert.equal(drawn.classList.contains('draw'), true);
+  page.controls.listeners.click({ target: page.buttons[0] });
+  assert.equal(page.chart.children[1], drawn);
+  page.preference.matches = true;
+  page.controls.listeners.click({ target: page.buttons[1] });
+  assert.equal(page.chart.children[1].classList.contains('draw'), false);
 });

@@ -489,24 +489,27 @@ def home(history: dict) -> str:
                 body += f'<tr class="signal-row"><td colspan="5">{signal}</td></tr>'
             body += '</tbody>'
         body += '</table>' + compare_dates_line(history, latest)
-        body += '<p class="muted">신호등은 오늘 환율을 최근 1년 관측 평균과 비교한 거예요. 환전을 권하는 뜻은 아니에요. 자료가 없는 날은 값을 채우지 않아요. 1주·1년 비교는 통화를 누르면 볼 수 있어요. 비교 방법은 <a href="/about/">집계 기준</a>에 있어요.</p></section></div>'
-    body += '<section><h2>월별 환율 찾아보기</h2><p>통화를 선택하면 월별 평균·최저·최고와 매일의 기록을 볼 수 있어요.</p><div class="archive-links">'
+        body += '<p class="muted">신호등은 오늘 환율을 최근 1년 관측 평균과 비교한 거예요. 환전을 권하는 뜻은 아니에요. 자료가 없는 날은 값을 채우지 않아요. 비교 방법은 <a href="/about/">집계 기준</a>에 있어요.</p></section>'
+    body += '<section class="recent-months"><h2>월별 환율 찾아보기</h2><p>달을 누르면 평균과 최저, 최고 환율을 날짜별 기록과 함께 볼 수 있어요.</p><div class="archive-links">'
     for c, (name, _, _) in CURRENCIES.items():
         months = sorted({d[:7] for d, _ in series(history, c)}, reverse=True)[:3]
         body += f'<div><h3>{name}</h3>' + (''.join(f'<a href="/{c.lower()}/{m}/">{ko_month(m)}</a>' for m in months) or '<p class="muted">기록을 기다리고 있어요.</p>') + '</div>'
-    return body + '</div></section>'
+    return body + '</div></section>' + ('</div>' if latest else '')
 
 
 def currency_page(history: dict, currency: str) -> str:
     name, multiplier, unit = CURRENCIES[currency]
     points = series(history, currency)
-    body = f'<div class="heading"><p class="eyebrow">{currency}, {multiplier}{unit} 기준</p><h1>{name} 환율</h1>'
+    body = f'<div class="currency-overview"><div class="heading"><p class="eyebrow">{currency}, {multiplier}{unit} 기준</p><h1>{name} 환율</h1>'
     body += (f'<p class="rate">{number(points[-1][1])}<span>원</span></p><p>기준일 <strong>{ko_day(points[-1][0])}</strong></p>'
              if points else '<p class="empty">첫 관측 자료를 기다리고 있어요.</p>')
     body += '<p class="muted">ECB 참고 환율이에요. 실제 환전 금액은 은행에서 확인해 주세요.</p></div>'
     if points:
         body += converter(history, currency)
-    body += '<div class="detail-grid"><section class="trend"><h2>환율 흐름</h2>'
+    body += '</div><div class="detail-grid">'
+    if points and points[-1][0] == max(history["rates"]):
+        body += signal_cell(year_signal(points))
+    body += '<section class="trend"><h2>환율 흐름</h2>'
     body += '<div class="range-buttons" role="group" aria-label="그래프 기간" hidden>'
     body += ''.join(f'<button type="button" data-range="{days}" aria-pressed="{str(days == 90).lower()}">{label}</button>' for days, label in [(30, '1개월'), (90, '3개월'), (365, '1년'), (0, '전체')]) + '</div>'
     recent = [p for p in points if iso(p[0]) >= iso(points[-1][0]) - timedelta(days=89)] if points else []
