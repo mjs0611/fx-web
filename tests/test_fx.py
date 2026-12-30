@@ -674,6 +674,95 @@ class PageTests(unittest.TestCase):
 
 
 class SignalTests(unittest.TestCase):
+    def test_scene_ranks_relative_gaps_across_units_and_preserves_the_rows(self):
+        data = fx.empty_history()
+        for i in range(180):
+            day = date(2025, 1, 1) + timedelta(days=i)
+            if day.weekday() < 5:
+                data["rates"][day.isoformat()] = {"KRW": "1000", "JPY": "200", "GBP": "0.1", "USD": "1"}
+        latest = max(data["rates"])
+        data["rates"][latest] = {"KRW": "900", "JPY": "225", "GBP": "0.1"}
+        source = fx.home(data)
+        lead = source.split('<nav')[0]
+        self.assertIn('100엔, 1년 평균보다', lead)
+        self.assertIn('class="gap-number">99</span><span>원 싸요', lead)
+        self.assertIn('400.00<span>원', lead)
+        self.assertIn(f'datetime="{latest}"', lead)
+        self.assertIn('href="/jpy/" data-featured data-gap="99"', source)
+        self.assertEqual(len(Document(source).attrs('h1')), 1)
+        self.assertEqual(source.count('class="currency-group"'), 5)
+        self.assertIn('class="rate">400.00<span>원', fx.currency_page(data, 'JPY'))
+        self.assertIn('class="rate">1,000.00<span>원', fx.currency_page(data, 'USD'))
+        self.assertIn('최신 자료가 없어요.', fx.currency_page(data, 'USD'))
+        self.assertNotIn('class="gap-number"', fx.currency_page(data, 'USD'))
+        data["rates"][latest] = {"USD": "1"}
+        self.assertIn('최신 자료가 없어요.', fx.home(data))
+        self.assertNotIn('class="gap-number"', fx.home(data))
+
+    def test_scene_threshold_and_lamp_match_the_table_on_home_and_detail(self):
+        data = fx.empty_history()
+        for i in range(120):
+            day = (date(2025, 1, 1) + timedelta(days=i)).isoformat()
+            data["rates"][day] = {"KRW": "1000"}
+        # Offset the last observation with the first so the mean stays exactly 1,000.
+        for delta, tone, message, state, label in [
+            (-20, "cheap", "원 싸요", "down", "1년 평균보다 낮아요"),
+            *((d, "near", "비슷해요", "flat", "1년 평균과 비슷해요")
+              for d in (-19.99, -10, -5, -4.9999, 0, 4.9999, 5, 10, 19.99)),
+            (20, "dear", "원 비싸요", "up", "1년 평균보다 높아요"),
+        ]:
+            data["rates"]["2025-01-01"]["KRW"] = str(1000 - delta)
+            data["rates"][day]["KRW"] = str(1000 + delta)
+            for page, body in [("home", fx.home(data)), ("eur", fx.currency_page(data, "EUR"))]:
+                with self.subTest(delta=delta, page=page):
+                    lead = body.split('<nav')[0]
+                    self.assertIn(f'data-tone="{tone}"', lead)
+                    self.assertIn(message, lead.split('class="quote"')[0])
+                    self.assertEqual('class="gap-number"' in lead, tone != 'near')
+                    self.assertEqual('data-gap=' in body, tone != 'near')
+                    self.assertIn('유로 환율', lead)
+                    self.assertIn("1유로, 1년 평균", lead)
+                    self.assertIn(f'</p><time datetime="{day}">2025년 4월 30일 기준</time>', lead)
+                    self.assertIn(f'</span>{label}</div>', lead.split('class="lamps"')[1])
+                    self.assertIn(f'class="signal {state}"', body)
+                    self.assertIn(f'class="signal-text">{label} (', body)
+
+    def test_scene_has_one_coin_and_year_chart_even_without_script(self):
+        data = fx.empty_history()
+        for i in range(370):
+            day = date(2024, 1, 1) + timedelta(days=i)
+            if day.weekday() < 5:
+                data["rates"][day.isoformat()] = {"KRW": "1234", "USD": "1"}
+        data["rates"][max(data["rates"])]["KRW"] = "1000000000000"
+        for path, body in [("", fx.home(data)), ("eur/", fx.currency_page(data, "EUR"))]:
+            source = fx.shell("환율", path, body, "12345")
+            doc = Document(source)
+            self.assertEqual(len(doc.attrs("nav", **{"class": "currencies"})), 1)
+            self.assertEqual(len(doc.attrs("svg", **{"class": "coin"})), 1)
+            ids = [attrs["id"] for _, attrs in doc.tags if "id" in attrs]
+            self.assertEqual(len(ids), len(set(ids)))
+            self.assertIn('data-wide', body)
+            self.assertIn('1,000,000,000,000.00<span>원', body)
+            self.assertLess(source.index('class="coin"'), source.index('class="currencies"'))
+            self.assertLess(source.index('class="currencies"'), source.index('data-converter'))
+            self.assertLess(source.index('data-converter'), source.index('class="ad-slot"'))
+        self.assertIn('data-range="365" aria-pressed="true"', body)
+        latest = date.fromisoformat(max(data["rates"]))
+        expected = sum((latest - date.fromisoformat(d)).days < 365 for d in data["rates"])
+        self.assertEqual(body.split('class="observations"')[1].count('<circle cx='), expected)
+
+    def test_scene_does_not_invent_a_signal_or_rate(self):
+        for body in (fx.home(fx.empty_history()), fx.currency_page(fx.empty_history(), "JPY")):
+            self.assertIn('data-tone="waiting"', body)
+            self.assertIn("첫 관측 자료를 기다리고 있어요.", body)
+            self.assertNotIn('class="gap-number"', body)
+            self.assertNotIn('<time', body)
+        source = fx.home(history())
+        self.assertIn("1년 평균을 낼 자료가 부족해요.", source)
+        self.assertIn('</p><time datetime=', source.split('<nav')[0])
+        self.assertNotIn('class="lamps"', source)
+        self.assertNotIn('class="gap-number"', source)
+
     def test_header_and_tab_contrast_even_over_black(self):
         css = (fx.ROOT / "assets/site.css").read_text()
 
@@ -683,6 +772,15 @@ class SignalTests(unittest.TestCase):
                        for weight, v in zip((.2126, .7152, .0722), rgb))
 
         opacity = int(re.search(r'var\(--band\) (\d+)%', css)[1]) / 100
+        coin = ET.fromstring(fx.coin("EUR"))
+        ink = coin.find("text").get("fill")[1:]
+        for stop in coin.findall(".//linearGradient[@id='fx-face']/stop"):
+            self.assertGreaterEqual((luminance(stop.get("stop-color")[1:]) + .05) / (luminance(ink) + .05), 4.5)
+        scenes = re.findall(r'--scene-bg: #([0-9a-f]{6});\s*--scene-ink: #([0-9a-f]{6});', css)
+        self.assertEqual(len(scenes), 4)
+        for background, color in scenes:
+            # The moving highlight only adds white. Test the darkest glass over black.
+            self.assertGreaterEqual((luminance(background, opacity) + .05) / (luminance(color) + .05), 4.5)
         for color in re.findall(r'--(?:ink|muted): #([\da-fA-F]{6})', css):
             for layer, background in re.findall(r'--(band|tint): #([\da-fA-F]{6})', css):
                 dark = luminance(background, opacity if layer == 'band' else 1)

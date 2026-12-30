@@ -402,3 +402,32 @@ test('chart draws once on entry and again only on a new selection', () => {
   page.controls.listeners.click({ target: page.buttons[1] });
   assert.equal(page.chart.children[1].classList.contains('draw'), false);
 });
+
+test('scene rolls changed places from the previous link and speaks the final gap once', () => {
+  const nav = new Element('nav');
+  const previous = new Element('a', { href: '/eur/' });
+  const current = new Element('a', { href: '/gbp/' });
+  previous.dataset.gap = '212';
+  for (const el of [nav, previous, current]) el.getBoundingClientRect = () => ({ left: 20, width: 56, bottom: 70 });
+  nav.querySelectorAll = () => [previous, current];
+  nav.querySelector = selector => selector.includes('[data-featured]') ? current : null;
+  const gap = new Element('span');
+  gap.textContent = '203';
+  const page = mount({ navigation: nav, storage: { getItem: () => '/eur/', removeItem() {} }, nodes: { '.gap-number': gap } });
+  const [spoken, digits] = gap.children;
+  assert.equal(current.getAttribute('data-selected'), '');
+  assert.equal(spoken.className, 'dx-sr');
+  assert.equal(spoken.textContent, '203');
+  assert.equal(digits.getAttribute('aria-hidden'), 'true');
+  assert.equal(digits.textContent, '203');
+  assert.equal(digits.children[0], '2');
+  assert.equal(digits.children[1].children[0].dataset.before, '1');
+  assert.equal(digits.children[2].children[0].dataset.before, '2');
+  page.preference.matches = true;
+  page.preference.listeners.forEach(listener => listener(page.preference));
+  assert.equal(gap.textContent, '203');
+  assert.equal(gap.children.length, 0);
+  mount({ navigation: nav, reduced: true, nodes: { '.gap-number': gap } });
+  assert.equal(gap.textContent, '203');
+  assert.equal(gap.children.length, 0);
+});
