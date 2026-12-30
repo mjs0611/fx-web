@@ -44,6 +44,22 @@
     running.set(element, animation);
     animation.onfinish = () => running.delete(element);
   }
+  function rollDigits(counter, before, text) {
+    // Align at the decimal point even when rounding changes the displayed precision.
+    const decimalIndex = (value) => value.match(/^[\d,]*/)[0].length;
+    const shift = decimalIndex(before) - decimalIndex(text);
+    counter.replaceChildren(...Array.from(text, (digit, index) => {
+      const old = before[index + shift];
+      if (!/\d/.test(digit) || digit === old) return digit;
+      const slot = document.createElement("span");
+      slot.className = "rolling-digit";
+      const reel = document.createElement("span");
+      reel.dataset.before = /\d/.test(old) ? old : "";
+      reel.textContent = digit;
+      slot.append(reel);
+      return slot;
+    }));
+  }
   const converter = document.querySelector("[data-converter]");
   if (converter) {
     const amount = converter.querySelector("#amount");
@@ -64,20 +80,7 @@
       if (!counter) return;
       counter.textContent = text;
       if (counter.replaceChildren && !motion.matches && before && before !== text && valid) {
-        // Align at the decimal point even when rounding changes the displayed precision.
-        const decimalIndex = (value) => value.match(/^[\d,]*/)[0].length;
-        const shift = decimalIndex(before) - decimalIndex(text);
-        counter.replaceChildren(...Array.from(text, (digit, index) => {
-          const old = before[index + shift];
-          if (!/\d/.test(digit) || digit === old) return digit;
-          const slot = document.createElement("span");
-          slot.className = "rolling-digit";
-          const reel = document.createElement("span");
-          reel.dataset.before = /\d/.test(old) ? old : "";
-          reel.textContent = digit;
-          slot.append(reel);
-          return slot;
-        }));
+        rollDigits(counter, before, text);
       }
       counter.hidden = false;
       output.classList.add("is-counted");
@@ -153,7 +156,7 @@
     const memory = globalThis.navigator?.deviceMemory;
     if (memory === undefined || memory > 3) navigation.classList.add("allow-glass");
     const links = Array.from(navigation.querySelectorAll("a"));
-    const current = navigation.querySelector("[aria-current]");
+    const current = navigation.querySelector("[aria-current], [data-featured]");
     let selected;
     function syncCurrency() {
       const code = converter?.querySelector("#currency").value.toLowerCase();
@@ -162,7 +165,7 @@
       selected?.setAttribute("data-selected", "");
       position(selected, lastTransform);
       document.querySelectorAll(".currency-row a").forEach(link => {
-        link.closest("tbody").classList.toggle("chosen", link.getAttribute("href") === selected?.getAttribute("href"));
+        link.closest("tbody").classList.toggle("chosen", link.getAttribute("href") === `/${code}/`);
       });
     }
     const indicator = document.createElement("span");
@@ -189,6 +192,18 @@
       sessionStorage.removeItem("fx-previous-currency");
     } catch (_) { /* Navigation still works when storage is unavailable. */ }
     if (previous) position(previous);
+    const gap = document.querySelector(".gap-number");
+    if (gap?.replaceChildren && !motion.matches) {
+      const text = gap.textContent;
+      const digits = document.createElement("span");
+      digits.setAttribute("aria-hidden", "true");
+      rollDigits(digits, previous?.dataset.gap || "", text);
+      const spoken = document.createElement("span");
+      spoken.className = "dx-sr";
+      spoken.textContent = text;
+      gap.replaceChildren(spoken, digits);
+      motion.addEventListener?.("change", () => { gap.textContent = text; }, { once: true });
+    }
     syncCurrency();
     converter?.querySelector("#currency").addEventListener("change", syncCurrency);
     globalThis.addEventListener?.("pageshow", syncCurrency);
