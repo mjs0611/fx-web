@@ -424,7 +424,7 @@ def structured_data(title: str, path: str, description: str) -> str:
 def shell(title: str, path: str, body: str, slot="", noindex=False) -> str:
     canonical = SITE_URL + "/" + path
     description = title + ". 환율 신호등에서 원화 환산과 최근 1년 평균보다 높은지 낮은지를 바로 확인해요."
-    links = ''.join(f'<a href="/{c.lower()}/"'+ (' aria-current="page"' if path.startswith(c.lower()+'/') else '') + f'>{c}<span>{CURRENCIES[c][2]}</span></a>' for c in CURRENCIES)
+    tabs = currency_tabs(path) if path and path.rstrip("/").upper() not in CURRENCIES else ""
     ad = (f'<aside class="ad-slot" aria-label="광고"><p>광고</p><ins class="adsbygoogle" '
           f'data-ad-client="{CLIENT}" data-ad-slot="{e(slot)}" data-ad-format="auto" '
           'data-full-width-responsive="true"></ins></aside>'
@@ -448,7 +448,7 @@ def shell(title: str, path: str, body: str, slot="", noindex=False) -> str:
 {structured_data(title, path, description)}
 </head><body><a class="skip" href="#main">본문으로 이동</a><nav class="dx-bar" aria-label="디토엑시스"><div class="dx-bar__in"><a class="dx-bar__home" href="https://ditoaxis.com/" aria-label="ditoaxis 디토엑시스 홈"><svg viewBox="0 0 215 44" fill="currentColor" fill-rule="evenodd" aria-hidden="true" focusable="false"><path d="M23 1h10v42h-9.6v-3.8Q20 44 13.8 44C5.6 44 0 37.3 0 27.7 0 18.2 5.6 11.5 13.8 11.5Q20 11.5 23 16ZM16.6 20c-4.1 0-6.7 3.2-6.7 7.7s2.6 7.8 6.7 7.8c4 0 6.8-3.3 6.8-7.8S20.6 20 16.6 20Z"/><circle cx="42" cy="5.5" r="5.5"/><path d="M37 13h10v30H37zM53.5 5.5l10-3.5v10.5H71v7.8h-7.5v11.1c0 3 1.6 4.1 4.5 4.1l3-.3V43q-2.4.8-6.3.8-11.2 0-11.2-11.2V20.3H49v-7.8h4.5Z"/><path d="M88.6 11.5c9.8 0 16.6 6.8 16.6 16.2S98.4 44 88.6 44 72 37.1 72 27.7s6.8-16.2 16.6-16.2ZM88.6 19.7c-4 0-6.7 3.3-6.7 8s2.7 8.1 6.7 8.1 6.7-3.4 6.7-8.1-2.7-8-6.7-8Z"/><path d="M130 16v-3.5h9.6V43H130v-3.8q-3.4 4.8-9.6 4.8c-8.2 0-13.8-6.7-13.8-16.3s5.6-16.2 13.8-16.2q6.2 0 9.6 4.5Zm-6.8 4c-4.1 0-6.7 3.2-6.7 7.7s2.6 7.8 6.7 7.8c4 0 6.8-3.3 6.8-7.8s-2.8-7.7-6.8-7.7Z"/><path d="M141.8 12.5h11.3l5 8.6 5.2-8.6h10.9L164 27.3 174.7 43h-11.4l-5.5-9.3-5.6 9.3h-11l10.7-15.5Z"/><circle cx="181" cy="5.5" r="5.5"/><path d="M176 13h10v30h-10zM214.5 21.5h-9.1c-.3-2.2-2-3.3-4.6-3.3-2.3 0-3.8 1-3.8 2.5 0 4.8 18 1.1 18 12.8 0 6.6-5.7 10.5-13.8 10.5-8.4 0-13.5-4-13.9-10.5h9.3c.4 2.4 2.1 3.6 5 3.6 2.6 0 4.2-1 4.2-2.6 0-4.8-18-1.1-18-12.9 0-6.1 5.3-10.1 13.2-10.1 8 0 13 3.8 13.5 10Z"/></svg></a><details class="dx-more"><summary>디토엑시스 다른 서비스<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></summary><div class="dx-more__panel"><p class="dx-more__title" id="dx-more-title">디토엑시스가 만든 서비스</p><ul class="dx-more__list" aria-labelledby="dx-more-title"><li><a href="https://dito.ditoaxis.com/"><span class="dx-more__name">Dito</span><span class="dx-more__desc">살 물건 비교, 할인, 장바구니 시세를 한곳에서 봐요</span></a></li><li><a href="https://exit.ditoaxis.com/"><span class="dx-more__name">퇴사 정산서</span><span class="dx-more__desc">퇴직금과 남은 연차수당을 미리 계산해요</span></a></li><li><a href="https://fx.ditoaxis.com/" aria-current="page"><span class="dx-more__name">환율 신호등</span><span class="dx-more__desc">오늘 환율을 보고 원화로 바로 계산해요</span></a></li><li><a href="https://kospi.ditoaxis.com/"><span class="dx-more__name">밤사이 코스피</span><span class="dx-more__desc">어젯밤 미국 증시와 오늘 코스피를 나란히 봐요</span></a></li><li><a href="https://donbti.ditoaxis.com/"><span class="dx-more__name">지갑사주</span><span class="dx-more__desc">12문항으로 내 소비 유형을 알아봐요</span></a></li><li><a href="https://menu.ditoaxis.com/"><span class="dx-more__name">랜덤식탁</span><span class="dx-more__desc">오늘 먹을 메뉴를 골라 드려요</span></a></li><li><a href="https://giun.ditoaxis.com/"><span class="dx-more__name">오행 기운</span><span class="dx-more__desc">다섯 가지 기운을 만지며 잠깐 쉬어 가요</span></a></li></ul><a class="dx-more__all" href="https://ditoaxis.com/#products">디토엑시스 홈에서 전체 보기</a></div></details></div></nav><div class="wrap">
 <header><a class="brand" href="/">환율 신호등<span>오늘 환율과 원화 계산</span></a><a href="/about/">집계 기준</a></header>
-<nav class="currencies" aria-label="통화 선택">{links}</nav><main id="main" tabindex="-1">{body}{ad}</main>
+{tabs}<main id="main" tabindex="-1">{body}{ad}</main>
 <footer><p>ECB 참고 환율이에요. 하루 한 번 발표되고, 은행 환율이나 실시간 시세와 달라요.</p>
 <p>출처는 <a href="https://frankfurter.dev/">Frankfurter</a>와 <a href="{ECB_URL}">ECB</a>예요. 원화 환산과 통계는 가공 정보예요.</p>
 <nav aria-label="사이트 안내"><a href="/about/">집계 기준과 재사용 조건</a><a href="/privacy/">개인정보처리방침</a></nav><div class="dx-footer dx-footer--flush"><div class="dx-footer__in"><a class="dx-footer__brand" href="https://ditoaxis.com/" aria-label="ditoaxis 디토엑시스 홈"><svg viewBox="0 0 215 44" fill="currentColor" fill-rule="evenodd" aria-hidden="true" focusable="false"><path d="M23 1h10v42h-9.6v-3.8Q20 44 13.8 44C5.6 44 0 37.3 0 27.7 0 18.2 5.6 11.5 13.8 11.5Q20 11.5 23 16ZM16.6 20c-4.1 0-6.7 3.2-6.7 7.7s2.6 7.8 6.7 7.8c4 0 6.8-3.3 6.8-7.8S20.6 20 16.6 20Z"/><circle cx="42" cy="5.5" r="5.5"/><path d="M37 13h10v30H37zM53.5 5.5l10-3.5v10.5H71v7.8h-7.5v11.1c0 3 1.6 4.1 4.5 4.1l3-.3V43q-2.4.8-6.3.8-11.2 0-11.2-11.2V20.3H49v-7.8h4.5Z"/><path d="M88.6 11.5c9.8 0 16.6 6.8 16.6 16.2S98.4 44 88.6 44 72 37.1 72 27.7s6.8-16.2 16.6-16.2ZM88.6 19.7c-4 0-6.7 3.3-6.7 8s2.7 8.1 6.7 8.1 6.7-3.4 6.7-8.1-2.7-8-6.7-8Z"/><path d="M130 16v-3.5h9.6V43H130v-3.8q-3.4 4.8-9.6 4.8c-8.2 0-13.8-6.7-13.8-16.3s5.6-16.2 13.8-16.2q6.2 0 9.6 4.5Zm-6.8 4c-4.1 0-6.7 3.2-6.7 7.7s2.6 7.8 6.7 7.8c4 0 6.8-3.3 6.8-7.8s-2.8-7.7-6.8-7.7Z"/><path d="M141.8 12.5h11.3l5 8.6 5.2-8.6h10.9L164 27.3 174.7 43h-11.4l-5.5-9.3-5.6 9.3h-11l10.7-15.5Z"/><circle cx="181" cy="5.5" r="5.5"/><path d="M176 13h10v30h-10zM214.5 21.5h-9.1c-.3-2.2-2-3.3-4.6-3.3-2.3 0-3.8 1-3.8 2.5 0 4.8 18 1.1 18 12.8 0 6.6-5.7 10.5-13.8 10.5-8.4 0-13.5-4-13.9-10.5h9.3c.4 2.4 2.1 3.6 5 3.6 2.6 0 4.2-1 4.2-2.6 0-4.8-18-1.1-18-12.9 0-6.1 5.3-10.1 13.2-10.1 8 0 13 3.8 13.5 10Z"/></svg></a><ul class="dx-footer__op" aria-label="운영 정보"><li>디토엑시스</li><li>대표 모준승</li><li>사업자 221-22-95805</li><li><a href="mailto:help.ditoaxis@gmail.com">문의 help.ditoaxis@gmail.com</a></li></ul><ul class="dx-footer__links"><li><a href="/privacy/">개인정보처리방침</a></li><li><a href="https://www.ftc.go.kr/www/selectBizCommList.do?key=254">사업자정보 확인</a></li><li><a href="https://ditoaxis.com/#products">디토엑시스 다른 서비스</a></li></ul><p class="dx-footer__copy">© 2026 디토엑시스</p></div></div></footer></div><script>document.addEventListener('click',e=>{{document.querySelectorAll('.dx-more[open]').forEach(d=>{{if(!d.contains(e.target))d.open=false}})}});document.addEventListener('keydown',e=>{{if(e.key!=='Escape')return;const d=document.querySelector('.dx-more[open]');if(d){{d.open=false;d.querySelector('summary').focus()}}}});</script></body></html>'''
@@ -470,20 +470,102 @@ def compare_dates_line(history: dict, latest) -> str:
     return ''
 
 
-def home(history: dict) -> str:
+def overview(history):
     latest = max(history["rates"], default=None)
-    if not latest:
-        body = '<div class="heading"><p class="eyebrow">ECB 참고 환율, 원화 기준</p><h1>원화로 얼마예요?</h1><p class="empty">첫 관측 자료를 기다리고 있어요.</p></div>'
-    else:
-        body = '<div class="fx-top">' + converter(history, "USD", "h1")
+    records = {c: series(history, c) for c in CURRENCIES}
+    signals = {c: year_signal(points) for c, points in records.items() if points and points[-1][0] == latest}
+    return latest, records, signals
+
+
+def gap_amount(signal):
+    if not signal or signal["state"] == "flat":
+        return ""
+    gap = abs(signal["latest"] - signal["average"])
+    return f"{round(gap):,}" if gap >= 1 else number(max(gap, Fraction(1, 100)))
+
+
+def currency_tabs(path, featured=None, signals=None):
+    links = []
+    for code, (_, _, unit) in CURRENCIES.items():
+        target = code.lower() + "/"
+        state = ' aria-current="page"' if path.startswith(target) else ' data-featured' if code == featured else ''
+        if signals and (amount := gap_amount(signals.get(code))):
+            state += f' data-gap="{amount}"'
+        links.append(f'<a href="/{target}"{state}>{code}<span>{unit}</span></a>')
+    return '<nav class="currencies" aria-label="통화 선택">' + ''.join(links) + '</nav>'
+
+
+def coin(currency):
+    symbol = {"USD": "$", "JPY": "¥", "EUR": "€", "CNY": "元", "GBP": "£", None: "₩"}[currency]
+    return f'''<svg class="coin" viewBox="0 0 270 270" aria-hidden="true" focusable="false">
+<defs><linearGradient id="fx-rim" x2="1" y2="1"><stop stop-color="#ffe9a3"/><stop offset=".5" stop-color="#f7bf3c"/><stop offset="1" stop-color="#d98c16"/></linearGradient>
+<linearGradient id="fx-face" x1="1" y1="1" x2="0" y2="0"><stop stop-color="#ffe08a"/><stop offset="1" stop-color="#e9a52a"/></linearGradient></defs>
+<circle cx="141" cy="141" r="122" fill="#b86f0c"/><circle cx="132" cy="134" r="122" fill="url(#fx-rim)"/>
+<circle cx="132" cy="134" r="98" fill="url(#fx-face)" stroke="#c47d12" stroke-width="3"/>
+<text x="132" y="184" text-anchor="middle" font-size="142" font-weight="800" fill="#653600">{symbol}</text>
+<path d="M52 92a92 92 0 0 1 58-50" stroke="#fff" stroke-opacity=".75" stroke-width="10" stroke-linecap="round" fill="none"/></svg>'''
+
+
+def rate_scene(currency, points, signals, latest, *, home=False):
+    signal = signals.get(currency)
+    name, multiplier, unit = CURRENCIES[currency] if currency else ("원화", "", "")
+    title = f"{name} 환율"
+    tone = "waiting"
+    message = "자료 대기"
+    quote = "첫 관측 자료를 기다리고 있어요."
+    stamp = ""
+    wide = False
+    if points:
+        day, rate = points[-1]
+        wide = len(number(rate)) > 10
+        title = f'{multiplier}{unit} 환율'
+        # The published detail rate is protected verbatim by rebuild_ui.
+        tag = "spot" if home else "rate"
+        price = (f'<p class="{tag}">{number(rate)}<span>원</span></p>'
+                 f'<time datetime="{day}">{ko_day(day)} 기준</time>')
+        message = price
+        quote = "최신 자료가 없어요." if day != latest else "1년 평균을 낼 자료가 부족해요."
+    if signal:
+        state = signal["state"]
+        title = f'{multiplier}{unit}, 1년 평균'
+        quote = 'ECB 참고 환율' + price
+        amount = gap_amount(signal)
+        wide = wide or len(amount) > 6
+        if not amount:
+            tone, title, message = "near", title + "과", "비슷해요"
+        else:
+            tone, suffix = ("cheap", "싸요") if state == "down" else ("dear", "비싸요")
+            if abs(signal["latest"] - signal["average"]) < Fraction(1, 100):
+                suffix = "미만 " + suffix
+            title += "보다"
+            message = f'<span class="gap-number">{amount}</span><span>원 {suffix}</span>'
+        stamp = '<span class="lamps" aria-hidden="true"><i></i><i></i><i></i></span>' + SIGNAL_TEXT[state]
+    heading = f'<span class="dx-sr">{name} 환율 </span>' if signal else ''
+    size = " data-wide" if wide else ""
+    classes = "scene" if home else "scene currency-overview"
+    tabs = currency_tabs("" if home else currency.lower() + "/", currency, signals)
+    return (f'<div class="{classes}" data-tone="{tone}"{size}>'
+            f'<div class="verdict"><h1>{heading}{title}</h1><div class="gap">{message}</div></div>'
+            f'<div class="quote">{quote}</div>{coin(currency)}'
+            f'<div class="stamp">{stamp}</div></div>{tabs}')
+
+
+def home(history: dict, snapshot=None) -> str:
+    latest, records, signals = snapshot or overview(history)
+    featured = max(signals, key=lambda c: abs(signals[c]["percent"]) if signals[c] else -1, default=None)
+    if featured is None:
+        featured = max((c for c in records if records[c]), key=lambda c: records[c][-1][0], default=None)
+    body = rate_scene(featured, records.get(featured), signals, latest, home=True)
+    if latest:
+        body += '<div class="fx-top">' + converter(history, "USD")
         body += f'<section class="today" aria-labelledby="today-title"><h2 id="today-title">오늘 환율</h2><p class="muted">기준일 <strong>{ko_day(latest)}</strong>, ECB 참고 환율이에요. 은행 환율이나 실시간 시세와 달라요.</p>'
         body += '<table class="comparison"><caption class="dx-sr">통화별 원화 환율과 변화</caption><thead><tr><th scope="col">통화</th><th scope="col">원화 환율</th><th scope="col">전 기준일보다</th><th scope="col">1주 전보다</th><th scope="col">1년 전보다</th></tr></thead>'
         for c, (name, multiplier, unit) in CURRENCIES.items():
-            points = series(history, c)
-            has_current = points and points[-1][0] == latest
+            points = records[c]
+            has_current = c in signals
             cells = ''.join(f'<td data-label="{label}">{delta_cell(comparison(points, period) if has_current else None)}</td>' for period, label in [('day', '전 기준일보다'), ('week', '1주 전보다'), ('year', '1년 전보다')])
             value = number(points[-1][1]) + '원' if has_current else '자료 대기'
-            signal = signal_cell(year_signal(points) if has_current else None)
+            signal = signal_cell(signals.get(c))
             body += f'<tbody class="currency-group"><tr class="currency-row"><th scope="row"><a href="/{c.lower()}/"><span class="code">{c}</span>{name}</a><small>{multiplier}{unit} 기준</small></th><td data-label="원화 환율"><strong>{value}</strong></td>{cells}</tr>'
             if signal:
                 body += f'<tr class="signal-row"><td colspan="5">{signal}</td></tr>'
@@ -492,30 +574,27 @@ def home(history: dict) -> str:
         body += '<p class="muted">신호등은 오늘 환율을 최근 1년 관측 평균과 비교한 거예요. 환전을 권하는 뜻은 아니에요. 자료가 없는 날은 값을 채우지 않아요. 비교 방법은 <a href="/about/">집계 기준</a>에 있어요.</p></section>'
     body += '<section class="recent-months"><h2>월별 환율 찾아보기</h2><p>달을 누르면 평균과 최저, 최고 환율을 날짜별 기록과 함께 볼 수 있어요.</p><div class="archive-links">'
     for c, (name, _, _) in CURRENCIES.items():
-        months = sorted({d[:7] for d, _ in series(history, c)}, reverse=True)[:3]
+        months = sorted({d[:7] for d, _ in records[c]}, reverse=True)[:3]
         body += f'<div><h3>{name}</h3>' + (''.join(f'<a href="/{c.lower()}/{m}/">{ko_month(m)}</a>' for m in months) or '<p class="muted">기록을 기다리고 있어요.</p>') + '</div>'
     return body + '</div></section>' + ('</div>' if latest else '')
 
 
-def currency_page(history: dict, currency: str) -> str:
+def currency_page(history: dict, currency: str, snapshot=None) -> str:
     name, multiplier, unit = CURRENCIES[currency]
-    points = series(history, currency)
-    body = f'<div class="currency-overview"><div class="heading"><p class="eyebrow">{currency}, {multiplier}{unit} 기준</p><h1>{name} 환율</h1>'
-    body += (f'<p class="rate">{number(points[-1][1])}<span>원</span></p><p>기준일 <strong>{ko_day(points[-1][0])}</strong></p>'
-             if points else '<p class="empty">첫 관측 자료를 기다리고 있어요.</p>')
-    body += '<p class="muted">ECB 참고 환율이에요. 실제 환전 금액은 은행에서 확인해 주세요.</p></div>'
+    latest, records, signals = snapshot or overview(history)
+    points = records[currency]
+    body = rate_scene(currency, points, signals, latest)
+    body += '<div class="detail-grid">'
     if points:
         body += converter(history, currency)
-    body += '</div><div class="detail-grid">'
-    if points and points[-1][0] == max(history["rates"]):
-        body += signal_cell(year_signal(points))
     body += '<section class="trend"><h2>환율 흐름</h2>'
     body += '<div class="range-buttons" role="group" aria-label="그래프 기간" hidden>'
-    body += ''.join(f'<button type="button" data-range="{days}" aria-pressed="{str(days == 90).lower()}">{label}</button>' for days, label in [(30, '1개월'), (90, '3개월'), (365, '1년'), (0, '전체')]) + '</div>'
-    recent = [p for p in points if iso(p[0]) >= iso(points[-1][0]) - timedelta(days=89)] if points else []
+    body += ''.join(f'<button type="button" data-range="{days}" aria-pressed="{str(days == 365).lower()}">{label}</button>' for days, label in [(30, '1개월'), (90, '3개월'), (365, '1년'), (0, '전체')]) + '</div>'
+    recent = [p for p in points if iso(p[0]) >= iso(points[-1][0]) - timedelta(days=364)] if points else []
     body += f'<div id="trend-chart">{chart(recent, name + " 원화 환율")}</div>'
-    body += '<p class="muted" id="chart-summary" aria-live="polite">점은 실제 관측이에요. 빈 날짜는 선으로 잇지 않아요.</p></section>'
-    body += '</div>'
+    body += '<p class="muted" id="chart-summary" aria-live="polite">점은 실제 관측이에요. 빈 날짜는 선으로 잇지 않아요.</p>'
+    body += signal_cell(signals.get(currency)) + '</section></div>'
+    body += '<p class="muted">ECB 참고 환율이에요. 실제 환전 금액은 은행에서 확인해 주세요.</p>'
     if points:
         payload = json.dumps([[d, float(v)] for d, v in points], separators=(',', ':'))
         body += f'<script type="application/json" id="chart-data">{payload}</script>'
@@ -623,11 +702,13 @@ def build(history: dict, output: Path, slot="") -> int:
         shutil.copyfile(ROOT / "assets" / filename, output / "assets" / filename)
     # Root /favicon.ico for crawlers and browsers that ignore <link rel=icon> (same mark as assets/favicon.svg).
     shutil.copyfile(ROOT / "assets" / "favicon.ico", output / "favicon.ico")
-    pages = [("", "오늘 환율, 달러·엔화·유로를 원화로", home(history), not history["rates"]),
+    snapshot = overview(history)
+    _, records, _ = snapshot
+    pages = [("", "오늘 환율, 달러·엔화·유로를 원화로", home(history, snapshot), not history["rates"]),
              ("about/", "집계 기준과 출처", ABOUT, False), ("privacy/", "개인정보처리방침", PRIVACY, False)]
     for currency, (name, _, _) in CURRENCIES.items():
-        points = series(history, currency)
-        pages.append((currency.lower() + "/", name + " 환율, 추이와 원화 계산기", currency_page(history, currency), not points))
+        points = records[currency]
+        pages.append((currency.lower() + "/", name + " 환율, 추이와 원화 계산기", currency_page(history, currency, snapshot), not points))
         months = sorted({d[:7] for d, _ in points})
         for year in sorted({m[:4] for m in months}):
             yearly = [p for p in points if p[0].startswith(year)]

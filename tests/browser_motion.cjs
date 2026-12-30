@@ -27,6 +27,32 @@ async function checkCurrencyField(page, enlarged = false) {
   assert.deepEqual(field.clipped, []);
 }
 
+async function checkScene(page) {
+  const layout = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const scene = box('.scene');
+    const quote = box('.quote');
+    const date = box('.quote time');
+    const price = box('.quote p');
+    const tabs = box('.currencies');
+    const coin = box('.coin');
+    const first = box('header').top;
+    return {
+      full: scene.left === 0 && scene.right === document.documentElement.clientWidth,
+      dated: date.top >= price.bottom && date.left === price.left && date.bottom <= quote.bottom + 1,
+      lamp: document.querySelector('.stamp').textContent ===
+        (location.pathname === '/' ? '1년 평균보다 높아요' : '1년 평균과 비슷해요'),
+      size: parseFloat(getComputedStyle(document.querySelector('.gap')).fontSize) >= 56,
+      height: tabs.bottom - first >= innerHeight * .5 && (innerWidth > 430 || tabs.bottom - first <= innerHeight * .8),
+      next: innerWidth > 430 || box('#converter-title').bottom <= innerHeight,
+      separate: quote.right <= coin.left + 1 && (innerWidth < 768 || box('.verdict').right <= coin.left + 1),
+      tabs: document.querySelectorAll('.currencies a').length === 5 && tabs.top >= scene.bottom - 1,
+      overflow: document.documentElement.scrollWidth <= innerWidth
+    };
+  });
+  assert.deepEqual(Object.entries(layout).filter(([, good]) => !good), [], JSON.stringify(page.viewportSize()));
+}
+
 async function checkRoundPoints(page, width) {
   const round = await page.locator('.chart .observations circle').evaluateAll(points =>
     points.length > 1 && points.every(point => {
@@ -52,8 +78,12 @@ for i in range(365):
     day = date(2025, 1, 1) + timedelta(days=i)
     if day.weekday() < 5:
         data['rates'][day.isoformat()] = {'KRW': str(1450 + i % 100), 'USD': '1.1', 'JPY': '160', 'CNY': '8', 'GBP': '.85'}
+# Keep the home gap visible without moving JPY outside the 2% band.
+data['rates'][max(data['rates'])]['USD'] = '1.04'
 fx.build(data, Path(sys.argv[1]))
 fx.build(fx.empty_history(), Path(sys.argv[1]) / 'empty-preview')
+data['rates'][max(data['rates'])]['KRW'] = '1000000000000'
+(Path(sys.argv[1]) / 'wide.html').write_text(fx.shell('환율', '', fx.home(data)))
 `, temporary], { cwd: root, encoding: 'utf8' });
     assert.equal(build.status, 0, build.stderr);
     const origin = 'http://fx-preview.test';
@@ -69,7 +99,7 @@ fx.build(fx.empty_history(), Path(sys.argv[1]) / 'empty-preview')
       return route.fulfill({ contentType, body: fs.readFileSync(file) });
     }
     browser = await chromium.launch({ headless: true, ...(process.env.FX_CHROMIUM_EXECUTABLE ? { executablePath: process.env.FX_CHROMIUM_EXECUTABLE } : {}) });
-    for (const width of [320, 360, 390, 768, 1280, 1440]) {
+    for (const width of [320, 360, 390, 430, 768, 1280, 1440]) {
       const context = await browser.newContext({ viewport: { width, height: 1000 }, hasTouch: width === 390 });
       await context.route('**/*', serve);
       await context.addInitScript(memory => {
@@ -84,6 +114,8 @@ fx.build(fx.empty_history(), Path(sys.argv[1]) / 'empty-preview')
       });
       async function layout() {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow at ${width}px`);
+        assert.deepEqual(await page.locator('.verdict, .gap, .gap-number, .quote, .stamp').evaluateAll(elements =>
+          elements.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className)), [], `scene clipping at ${width}px`);
         assert.equal(await page.locator('.signal').evaluateAll(signals => signals.every(signal => {
           const range = signal.querySelector('.signal-range').getBoundingClientRect();
           const text = signal.querySelector('.signal-text').getBoundingClientRect();
@@ -105,10 +137,11 @@ fx.build(fx.empty_history(), Path(sys.argv[1]) / 'empty-preview')
         }), true);
         await page.emulateMedia({ forcedColors: 'none' });
       }
-      assert.equal(await page.locator('header').evaluate(header => {
-        const box = header.getBoundingClientRect();
-        const flow = getComputedStyle(header, '::before');
+      assert.equal(await page.locator('.scene').evaluate(scene => {
+        const box = scene.getBoundingClientRect();
+        const flow = getComputedStyle(scene, '::before');
         return box.left === 0 && box.right === document.documentElement.clientWidth &&
+          getComputedStyle(scene.querySelector('.coin')).animationName === 'flip-coin' &&
           flow.animationName === 'drift' && parseFloat(flow.animationDuration) <= 5 && flow.animationIterationCount === '1';
       }), true);
       assert.equal(await page.locator('.currencies').evaluate(nav => {
@@ -133,7 +166,7 @@ fx.build(fx.empty_history(), Path(sys.argv[1]) / 'empty-preview')
       assert.equal(await page.locator('.currency-row td:nth-child(5)').first().isVisible(), true);
       await page.locator('#amount').fill('101');
       assert.equal(await page.locator('[data-counter]').getAttribute('aria-hidden'), 'true');
-      assert.ok(await page.locator('.rolling-digit').count() > 0);
+      assert.ok(await page.locator('[data-counter] .rolling-digit').count() > 0);
       await page.locator('#amount').fill('102');
       assert.equal(await page.locator('[data-counter]').textContent(), await page.locator('output').textContent());
       for (const row of await page.locator('.currency-group').all()) {
@@ -153,8 +186,18 @@ fx.build(fx.empty_history(), Path(sys.argv[1]) / 'empty-preview')
       assert.equal(await page.locator('[data-counter]').textContent(), await page.locator('output').textContent());
       await layout();
       assert.equal(await page.locator('.rolling-digit').count(), 0);
-      assert.equal(await page.locator('header').evaluate(h => getComputedStyle(h, '::before').animationName), 'none');
-      await page.goto(origin + '/jpy/');
+      assert.equal(await page.locator('.scene').evaluate(h => getComputedStyle(h, '::before').animationName), 'none');
+      assert.equal(await page.locator('.coin').evaluate(c => getComputedStyle(c).animationName), 'none');
+      for (const route of ['/', '/jpy/']) {
+        await page.goto(origin + route);
+        await page.evaluate(() => scrollTo(0, 0));
+        for (const height of [568, 667, 844]) {
+          await page.setViewportSize({ width, height });
+          await checkScene(page);
+        }
+      }
+      await page.setViewportSize({ width, height: 1000 });
+      assert.equal(await page.locator('[data-range="365"]').getAttribute('aria-pressed'), 'true');
       await checkCurrencyField(page);
       await layout();
       assert.equal(await page.locator('.detail-grid .signal').count(), 1);
@@ -203,6 +246,11 @@ fx.build(fx.empty_history(), Path(sys.argv[1]) / 'empty-preview')
             group.querySelectorAll('a')[0].offsetLeft === group.querySelectorAll('a')[1].offsetLeft), true);
         }
       }
+      await page.goto(origin + '/wide.html');
+      assert.equal(await page.locator('.scene[data-wide]').count(), 1);
+      await layout();
+      await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      await layout();
       await page.goto(origin + '/empty-preview/');
       await layout();
       assert.deepEqual(errors, []);
@@ -211,6 +259,8 @@ fx.build(fx.empty_history(), Path(sys.argv[1]) / 'empty-preview')
       await staticContext.route('**/*', serve);
       const staticPage = await staticContext.newPage();
       await staticPage.goto(origin);
+      assert.match(await staticPage.locator('.scene .gap').textContent(), /원 (싸요|비싸요)/);
+      assert.equal(await staticPage.locator('.scene time').getAttribute('datetime'), '2025-12-31');
       assert.equal(await staticPage.locator('.signal-range').count(), 5);
       assert.equal(await staticPage.locator('output').isVisible(), true);
       assert.equal(await staticPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -228,6 +278,8 @@ fx.build(fx.empty_history(), Path(sys.argv[1]) / 'empty-preview')
     await page.route('**/*', serve);
     await page.goto(origin);
     await checkCurrencyField(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await checkScene(page);
     await page.selectOption('#currency', 'GBP');
     await page.setViewportSize({ width: 320, height: 844 });
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
